@@ -22,7 +22,7 @@ type Register = Regist of int | Flags | PCX
 /// Which of the two assembly passes is running: see the note at the top of this file.
 type Phase = | Phase1 | Phase2
 
-let version = "2.5"
+let version = "2.6"
 
 /// What this program is actually running on, e.g. '.NET 10.0.2, x64'. It is printed at
 /// startup because it answers most installation questions on sight - which .NET is really
@@ -1067,26 +1067,61 @@ let waitForKey() =
         Console.ReadKey() |> ignore
 
 /// The directory to watch: path may be a directory, or a file inside the
-/// directory to be watched. Returns None if neither of these exists.
+/// directory to be watched. Returns None if path does not exist, so that a mistyped
+/// name is reported rather than some other directory being watched instead.
 let watchDirOf (path:string) =
     if IO.Directory.Exists path then
         Some path
+    elif IO.File.Exists path then
+        // the full path is needed because a bare file name such as 'assem.txt' has no
+        // directory part, and FileSystemWatcher will not accept ""
+        Some (IO.Path.GetDirectoryName (IO.Path.GetFullPath path))
     else
-        // GetDirectoryName returns null for a root and "" for a bare file name
-        // such as 'assem.txt', neither of which FileSystemWatcher will accept.
-        let dir =
-            match IO.Path.GetDirectoryName path with
-            | null | "" -> IO.Directory.GetCurrentDirectory()
-            | d -> d
-        if IO.Directory.Exists dir then Some dir else None
+        None
+
+/// Explain that 'path' does not exist: say where it was looked for, and list what is
+/// there instead, so that a typing mistake is easy to spot.
+let reportNotFound (path:string) =
+    let maxListed = 15
+    /// the nearest directory above dir that does exist, with the first name missing from it
+    let rec nearest (dir:string) =
+        match IO.Path.GetDirectoryName dir with
+        | null | "" -> None
+        | parent when IO.Directory.Exists parent -> Some (parent, IO.Path.GetFileName dir)
+        | parent -> nearest parent
+    let fullPath =
+        try IO.Path.TrimEndingDirectorySeparator (IO.Path.GetFullPath path) with _ -> path
+    printfn ""
+    printfn $"Cannot find '{path}' - there is no folder or file with that name."
+    match (try nearest fullPath with _ -> None) with
+    | None ->
+        printfn $"  Looked for: {fullPath}"
+    | Some (parent, missing) ->
+        printfn $"  Looked in:  {parent}"
+        printfn $"  Not there:  {missing}"
+        match subDirsOf parent with
+        | [] ->
+            printfn "  There are no folders in it."
+        | dirs ->
+            printfn "  Folders that are there:"
+            dirs
+            |> List.truncate maxListed
+            |> List.iter (fun d -> printfn $"      {IO.Path.GetFileName d}")
+            if List.length dirs > maxListed then
+                printfn $"      ... and {List.length dirs - maxListed} more"
+    printfn ""
+    printfn "Check the spelling and try again, or use 'dotnet run' on its own to choose"
+    printfn "the folder in a window."
+    printfn ""
 
 /// Assemble every source file in the directory holding 'path', then keep running and
 /// re-assemble each file as it is saved. Does not return until the program is killed.
 let watch (path:string) =
     match watchDirOf path with
     | None ->
-        printfn $"Sorry - I cannot watch '{path}': there is no such file or directory"
+        reportNotFound path
         waitForKey()
+        exit 1
     | Some dir ->
         // the directory is named in full once, here: after this every message is about
         // a file in it, and names that file only
@@ -1094,10 +1129,14 @@ let watch (path:string) =
         printfn $"Watching {dir}"
         printfn $"Every {sourceExtensionsText} file in it is assembled now, and again whenever it is saved."
         printfn ""
-        let processFile (args: IO.FileSystemEventArgs) =
+        // One save raises several events, typically one as the file is emptied and one as
+        // it is written. Events are therefore only queued here, and the loop at the end
+        // assembles a file once, when it has had no more events for 'quietMs'.
+        let quietMs = 100
+        let changed = new Collections.Concurrent.BlockingCollection<string>()
+        let queueFile (args: IO.FileSystemEventArgs) =
             if isSourceFile args.FullPath then
-                System.Threading.Thread.Sleep 50
-                assembler args.FullPath
+                changed.Add args.FullPath
         let sourceFiles = sourceFilesOf dir
         // e.g. prog.s and prog.txt would both be assembled into prog.ram
         sourceFiles
@@ -1112,12 +1151,33 @@ let watch (path:string) =
         |> List.iter assembler
         let fileSystemWatcher = new IO.FileSystemWatcher()
         fileSystemWatcher.Path <- dir
-        fileSystemWatcher.NotifyFilter <- IO.NotifyFilters.LastWrite
+        // FileName is needed as well as LastWrite because some editors save by writing a
+        // temporary file and renaming it over the old one, which is not a write to it
+        fileSystemWatcher.NotifyFilter <- IO.NotifyFilters.LastWrite ||| IO.NotifyFilters.FileName
         fileSystemWatcher.EnableRaisingEvents <- true
         fileSystemWatcher.IncludeSubdirectories <- false
-        fileSystemWatcher.Changed.Add processFile
-        fileSystemWatcher.Created.Add processFile
-        Threading.Thread.Sleep(Threading.Timeout.Infinite)
+        fileSystemWatcher.Changed.Add queueFile
+        fileSystemWatcher.Created.Add queueFile
+        fileSystemWatcher.Renamed.Add queueFile
+        /// 'waiting' holds each changed file with the time of its latest event
+        let rec assembleChanges (waiting: Map<string,int64>) =
+            // wait for ever if there is nothing to do, else look again shortly
+            let timeout = if Map.isEmpty waiting then Threading.Timeout.Infinite else quietMs / 4
+            let waiting =
+                let mutable file = ""
+                if changed.TryTake(&file, timeout) then
+                    Map.add file Environment.TickCount64 waiting
+                else
+                    waiting
+            let now = Environment.TickCount64
+            // files with events still in the queue are not ready, whatever their time
+            let ready, waiting =
+                if changed.Count > 0 then Map.empty, waiting
+                else waiting |> Map.partition (fun _ time -> now - time >= int64 quietMs)
+            // an editor's temporary file may have gone again by now
+            ready |> Map.iter (fun file _ -> if IO.File.Exists file then assembler file)
+            assembleChanges waiting
+        assembleChanges Map.empty
 
 
 /// Let the user pick a directory, then watch it. 'useNativeDialog' asks for the
