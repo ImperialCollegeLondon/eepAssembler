@@ -22,7 +22,7 @@ type Register = Regist of int | Flags | PCX
 /// Which of the two assembly passes is running: see the note at the top of this file.
 type Phase = | Phase1 | Phase2
 
-let version = "2.6"
+let version = "2.7"
 
 /// What this program is actually running on, e.g. '.NET 10.0.2, x64'. It is printed at
 /// startup because it answers most installation questions on sight - which .NET is really
@@ -205,6 +205,7 @@ let opMap: Map<string,Token> =
         "LDR", MEMOP 0
         "STR", MEMOP 2
         "JMP", JMPOP (0,false)
+        "NOP", JMPOP (0,true) // JMP with its condition inverted, so it never jumps
         "EXT", EXTOP
         "JNE", JMPOP (1,true)
         "JEQ", JMPOP (1,false)
@@ -587,6 +588,10 @@ let rec parseUnlabelled (line: Line) (tokL: Token list) : Line =
         wordOf1 (makeMovExtraOp ra rb n) c, []
     | _, [JMPOP (7,true) ; Comment s] -> // special case for RET
         {nl with Word = Some (Ok (uint32 (IWord.JmpCode + IWord.JmpOpcField 7 + IWord.JmpInvBit true)))}, [Comment s]
+    | _, [JMPOP (0,true) ; Comment s] -> // special case for NOP
+        {nl with Word = Some (Ok (uint32 (IWord.JmpCode + IWord.JmpOpcField 0 + IWord.JmpInvBit true)))}, [Comment s]
+    | _, JMPOP (0,true) :: _ ->
+        lineError "NOP has no operand", []
     | _, JMPOP (n1,inv) :: ParseOpWithExt false (op) ->
         wordOf true (makeJmpOp inv (int nl.Address)) 0 n1 op, []
     | _, MEMOP n :: Reg (Regist a) :: ParseOffsetMemOpWithExt op

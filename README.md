@@ -45,7 +45,7 @@ the same job by typing:
 
 ```
 C:\GitHub\eepAssembler>dotnet run
-EEP1 Assembler: Version 2.6
+EEP1 Assembler: Version 2.7
 
 ==================================================================
  Choose a directory to watch. Every .s or .txt
@@ -128,6 +128,8 @@ that address, and the source line that produced it:
 * A line may be labelled. The label may be written with or without a colon:
   `loop: MOV R0, #1`, `loop : MOV R0, #1` and `loop MOV R0, #1` all mean the same thing.
 * Labels can be used as the Imm8 operand of jump and memory instructions.
+* `ADD R1, R2` is a short form of `ADD R1, R1, R2`. `SUB`, `ADC`, `SBC` and `AND` have the same short form.
+* `NOP` has no operand and does nothing. It cannot be used as a label.
 
 ### Imm8 operands
 
@@ -219,7 +221,7 @@ What can go wrong:
   (Windows key, then search for "environment variables") and opening a new terminal.
   Uninstalling the 32 bit .NET works just as well.
 * **Which .NET am I actually using?** - the assembler prints it on its first line, e.g.
-  `EEP1 Assembler: Version 2.6 (running on .NET 10.0.2, x64)`. If you e-mail about a
+  `EEP1 Assembler: Version 2.7 (running on .NET 10.0.2, x64)`. If you e-mail about a
   problem, include that line.
 * **`I cannot find a directory ...` in the chooser** - type an absolute path, or use the
   numbered subdirectories to navigate there instead.
