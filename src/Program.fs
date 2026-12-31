@@ -22,7 +22,7 @@ type Register = Regist of int | Flags | PCX
 /// Which of the two assembly passes is running: see the note at the top of this file.
 type Phase = | Phase1 | Phase2
 
-let version = "2.7"
+let version = "2.8"
 
 /// What this program is actually running on, e.g. '.NET 10.0.2, x64'. It is printed at
 /// startup because it answers most installation questions on sight - which .NET is really
@@ -332,6 +332,15 @@ let signedImm8Warning (extMod: uint32 option) (subject: string) n =
     else
         []
 
+/// The CPU sign extends the 8 bit address in 'LDR Ra, [#n]' and 'STR Ra, [#n]', so the
+/// addresses 0xFF80 .. 0xFFFF can be reached without EXT. Rewrite one of these as the
+/// negative number -128 .. -1 that gives the same address. After an EXT instruction
+/// there is no sign extension, so the operand is not changed.
+let signExtendedAddress (extMod: uint32 option) (op: Op) =
+    match op with
+    | Imm8 n when extMod = None && n >= 0xFF80 && n <= 0xFFFF -> Imm8 (n - 0x10000)
+    | _ -> op
+
 /// Warnings for the operand of a single instruction. A symbolic jump operand is
 /// assembled as an offset that has already been checked to be in -128 .. +127,
 /// so only literal jump offsets can be misread as signed.
@@ -596,7 +605,8 @@ let rec parseUnlabelled (line: Line) (tokL: Token list) : Line =
         wordOf true (makeJmpOp inv (int nl.Address)) 0 n1 op, []
     | _, MEMOP n :: Reg (Regist a) :: ParseOffsetMemOpWithExt op
     | _, MEMOP n :: Reg (Regist a) :: ParseOpWithExt true (op) ->
-        wordOf false makeMemOp a n op, []
+        let op', comment = op
+        wordOf false makeMemOp a n (Result.map (signExtendedAddress line.ExtMod) op', comment), []
     | _, [ DCW ; Imm n ; Comment s]
     | _, [ DCW ; Hash; Imm n ; Comment s] ->
         if n >= -32768 && n <= 65535 then

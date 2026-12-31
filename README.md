@@ -147,6 +147,9 @@ EXT 4            // high byte of the address used by the next instruction
 LDR R0, [0x00]   // reads memory location 0x0400
 ```
 
+* The address in `LDR` and `STR` may also be written as `0xFF80` to `0xFFFF`. The CPU sign
+  extends the 8 bit address, so these addresses do not need `EXT`: `STR R0, [#0xFFFF]` and
+  `STR R0, [#-1]` assemble to the same machine code.
 * `EXT` supplies the high byte itself, so no sign warning is given for the instruction
   it modifies.
 
