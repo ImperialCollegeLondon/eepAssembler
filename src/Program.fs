@@ -569,8 +569,8 @@ let rec parseUnlabelled (line: Line) (tokL: Token list) : Line =
         // a comment-only or label-only line must not swallow a preceding EXT modifier
         {nl with Word = None; ExtMod = line.ExtMod}, [Comment s]
     | _, [RETINT; Comment s] -> makeMovcInstruction 6 0 0 s
-    | _, [SETI; Comment s] -> makeMovcInstruction 6 0 1 s
-    | _, [CLRI; Comment s] -> makeMovcInstruction 6 0 2 s
+    | _, [SETI; Comment s] -> makeMovcInstruction 6 1 1 s
+    | _, [CLRI; Comment s] -> makeMovcInstruction 6 2 2 s
     | _, [ALUOP 0; Reg Flags; Reg (Regist a); Comment s ] -> 
         makeMovcInstruction 7 a 0 s
     | _, [ALUOP 0; Reg PCX; Reg (Regist a); Comment s ] -> 
