@@ -22,7 +22,7 @@ type Register = Regist of int | Flags | PCX
 /// Which of the two assembly passes is running: see the note at the top of this file.
 type Phase = | Phase1 | Phase2
 
-let version = "2.8"
+let version = "2.9"
 
 /// What this program is actually running on, e.g. '.NET 10.0.2, x64'. It is printed at
 /// startup because it answers most installation questions on sight - which .NET is really

@@ -130,6 +130,8 @@ that address, and the source line that produced it:
 * Labels can be used as the Imm8 operand of jump and memory instructions.
 * `ADD R1, R2` is a short form of `ADD R1, R1, R2`. `SUB`, `ADC`, `SBC` and `AND` have the same short form.
 * `NOP` has no operand and does nothing. It cannot be used as a label.
+* `SETI`, `CLRI` and `RETINT` are for EEP1I, the version of EEP1 with interrupts. They are `MOV R1, R1`,
+  `MOV R2, R2` and `MOV R0, R0` with the unused bits 4:2 set to 6, so on EEP1 they do nothing except write N and Z.
 
 ### Imm8 operands
 
